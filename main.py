@@ -9,7 +9,6 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-import argparse
 import pandas as pd
 import requests
 import webview
@@ -227,7 +226,7 @@ class JSDAClient:
         m = re.fullmatch(r"物価連動国債\s*?(\d+)", s)
         if m:
             return f"{TENOR_CODE[10]}I{int(m.group(1))}"
-        
+
         m = re.fullmatch(r"GX中期国債\s*?(\d+)\s*\((\d+)\)", s)
         if m:
             issue = int(m.group(1))
@@ -240,7 +239,6 @@ class JSDAClient:
             return f"{TENOR_CODE[10]}X{issue}"
 
         return s
-        
 
     def _load_dataframe(self, blob: bytes) -> pd.DataFrame:
         df = pd.read_csv(
@@ -278,7 +276,9 @@ class JSDAClient:
             df["issue_name"].str.contains("国庫短期証券", na=False)
             | df["issue_name"].str.contains("国債", na=False)
         ].assign(
-            issue_name=lambda d: d["issue_name"].apply(self._convert_jsda_label_to_abbrev)
+            issue_name=lambda d: d["issue_name"].apply(
+                self._convert_jsda_label_to_abbrev
+            )
         )
         for column in [
             "avg_compound_yield",
@@ -489,7 +489,7 @@ class Position:
     ) -> float:
         if face_value <= 0:
             raise ValueError("Buy face value must be positive")
-        total_cost = face_value * price_per_100 / 100.0
+        face_value * price_per_100 / 100.0
         realized = 0.0
         remaining = face_value
         if self.face_value < 0:
