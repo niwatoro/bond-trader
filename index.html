@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <title>円債トレードシミュレーター</title>
+    <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: "Helvetica Neue", Arial, sans-serif;
+      }
+
+      body {
+        margin: 0;
+        padding: 0;
+        background: #f4f5f7;
+        color: #1c1d21;
+      }
+
+      header {
+        background: #1f2933;
+        color: #fff;
+        padding: 16px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      header h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+
+      .toolbar {
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        font-size: 14px;
+        align-items: center;
+      }
+
+      .toolbar label {
+        margin-right: 8px;
+      }
+
+      .toolbar input {
+        padding: 4px 8px;
+        border-radius: 4px;
+        border: 1px solid #cbd2d9;
+      }
+
+      .toolbar button {
+        background: #2563eb;
+        color: #fff;
+        border: none;
+        padding: 6px 12px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 14px;
+      }
+
+      .toolbar button:disabled {
+        background: #9aa5b1;
+        cursor: not-allowed;
+      }
+
+      main {
+        padding: 16px 24px 0px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+        grid-template-areas:
+          "yield trade"
+          "positions pnl";
+        gap: 16px;
+        height: calc(100vh - 180px);
+        min-height: 560px;
+      }
+
+      section {
+        background: #fff;
+        border-radius: 12px;
+        padding: 16px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        min-height: 0;
+      }
+
+      section h2 {
+        margin: 0 0 12px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      #yield-section {
+        grid-area: yield;
+      }
+
+      #trade-section {
+        grid-area: trade;
+      }
+
+      #positions-section {
+        grid-area: positions;
+      }
+
+      #pnl-section {
+        grid-area: pnl;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+
+      th,
+      td {
+        padding: 6px 8px;
+        border-bottom: 1px solid #e4e7eb;
+        text-align: right;
+        white-space: nowrap;
+      }
+
+      th {
+        text-align: center;
+        background: #f8f9fb;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
+
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+
+      tr.selected {
+        background: #e0f2fe;
+      }
+
+      .table-wrapper {
+        flex: 1;
+        overflow: auto;
+      }
+
+      .summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 12px;
+        font-size: 13px;
+      }
+
+      .summary span {
+        background: #f1f5f9;
+        padding: 4px 8px;
+        border-radius: 6px;
+      }
+
+      .trade-form {
+        border-top: 1px solid #e4e7eb;
+        padding-top: 12px;
+        margin-top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 13px;
+      }
+
+      .trade-note {
+        color: #64748b;
+        font-size: 12px;
+      }
+
+      .trade-form input {
+        width: 100%;
+        padding: 6px;
+        border: 1px solid #cbd5f5;
+        border-radius: 4px;
+      }
+
+      .trade-form button {
+        width: 100%;
+        padding: 8px;
+        border-radius: 6px;
+        border: none;
+        font-size: 14px;
+        cursor: pointer;
+      }
+
+      .buy-btn {
+        background: #16a34a;
+        color: #fff;
+      }
+
+      .sell-btn {
+        background: #dc2626;
+        color: #fff;
+      }
+
+      .trade-form button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .nav-controls {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .nav-controls button {
+        background: #4c51bf;
+        color: #fff;
+        padding: 6px 10px;
+        border-radius: 4px;
+        border: none;
+        cursor: pointer;
+      }
+
+      select {
+        padding: 4px 8px;
+        border-radius: 4px;
+        border: 1px solid #cbd2d9;
+        font-size: 13px;
+      }
+
+      #yield-plot,
+      #pnl-plot {
+        width: 100%;
+        height: 100%;
+        min-height: 260px;
+      }
+
+      #loading-indicator {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+        z-index: 999;
+        backdrop-filter: blur(2px);
+      }
+
+      #loading-indicator.visible {
+        opacity: 1;
+        pointer-events: all;
+      }
+
+      .loading-content {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        padding: 24px 28px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.94);
+        color: #1f2933;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
+      }
+
+      .loading-content p {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+      }
+
+      .spinner {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        border: 4px solid rgba(99, 102, 241, 0.25);
+        border-top-color: #2563eb;
+        animation: spin 0.9s linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      body.loading {
+        cursor: progress;
+      }
+
+      @media (max-width: 1200px) {
+        main {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+        grid-template-areas:
+          "yield"
+          "trade"
+          "positions"
+          "pnl";
+        height: auto;
+        min-height: 0;
+      }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>円債トレードシミュレーター</h1>
+      <div class="toolbar">
+        <div>
+          <label>開始日 <input type="date" id="start-date" /></label>
+          <label>終了日 <input type="date" id="end-date" /></label>
+          <button id="load-button">データ読込</button>
+        </div>
+        <div class="nav-controls">
+          <button id="prev-day">&lt; 前日</button>
+          <button id="next-day">翌日 &gt;</button>
+          <select id="date-select"></select>
+          <span id="current-day-display"></span>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section id="yield-section">
+        <h2>イールドカーブ</h2>
+        <div id="yield-plot"></div>
+      </section>
+
+      <section id="trade-section">
+        <h2>取引可能な銘柄</h2>
+        <div class="table-wrapper">
+          <table id="trade-table">
+            <thead>
+              <tr>
+                <th>銘柄</th>
+                <th>償還</th>
+                <th>利率(%)</th>
+                <th>前日引値</th>
+                <th>利回り(%)</th>
+                <th>DV01</th>
+                <th>保有(百万円)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="trade-form">
+          <div id="selected-bond">銘柄を選択してください。</div>
+          <div class="trade-note">売り注文は保有がなくても空売りとして実行できます。</div>
+          <label>
+            取引金額（百万円）
+            <input type="number" id="trade-amount" min="1" step="1" placeholder="例：50" />
+          </label>
+          <button class="buy-btn" id="buy-button" disabled>買い</button>
+          <button class="sell-btn" id="sell-button" disabled>売り</button>
+        </div>
+      </section>
+
+      <section id="positions-section">
+        <h2>保有ポジション</h2>
+        <div class="summary" id="portfolio-summary"></div>
+        <div class="table-wrapper">
+          <table id="positions-table">
+            <thead>
+              <tr>
+                <th>銘柄</th>
+                <th>償還</th>
+                <th>額面(百万円)</th>
+                <th>平均単価</th>
+                <th>評価単価</th>
+                <th>評価額(百万円)</th>
+                <th>含み損益(百万円)</th>
+                <th>DV01</th>
+                <th>利回り(%)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="pnl-section">
+        <h2>PnL推移</h2>
+        <div id="pnl-plot"></div>
+      </section>
+    </main>
+
+    <div id="loading-indicator" aria-hidden="true">
+      <div class="loading-content" role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>読み込み中...</p>
+      </div>
+    </div>
+
+    <script>
+      const state = {
+        current: null,
+        selectedBond: null,
+      };
+
+      let api = null;
+      const loadingIndicator = document.getElementById("loading-indicator");
+      let loadingCounter = 0;
+
+      function showLoading() {
+        loadingCounter += 1;
+        if (loadingIndicator && loadingCounter === 1) {
+          loadingIndicator.classList.add("visible");
+          document.body.classList.add("loading");
+        }
+      }
+
+      function hideLoading() {
+        if (loadingCounter === 0) return;
+        loadingCounter -= 1;
+        if (loadingIndicator && loadingCounter === 0) {
+          loadingIndicator.classList.remove("visible");
+          document.body.classList.remove("loading");
+        }
+      }
+
+      function applyTradeSelectionState() {
+        const buyButton = document.getElementById("buy-button");
+        const sellButton = document.getElementById("sell-button");
+        const hasSelection = Boolean(state.selectedBond);
+        if (buyButton) buyButton.disabled = !hasSelection;
+        if (sellButton) sellButton.disabled = !hasSelection;
+      }
+
+      function setUiEnabled(enabled) {
+        for (const id of ["load-button", "prev-day", "next-day", "date-select", "buy-button", "sell-button"]) {
+          const el = document.getElementById(id);
+          if (el) el.disabled = !enabled;
+        }
+        if (enabled) {
+          updateNavigationState();
+          applyTradeSelectionState();
+        }
+      }
+
+      async function runWithUiLock(action) {
+        showLoading();
+        setUiEnabled(false);
+        try {
+          const result = await action();
+          if (result) {
+            updateState(result);
+          }
+        } catch (error) {
+          alert(error.message || error);
+        } finally {
+          setUiEnabled(true);
+          hideLoading();
+        }
+      }
+
+      function updateNavigationState() {
+        const prev = document.getElementById("prev-day");
+        const next = document.getElementById("next-day");
+        const select = document.getElementById("date-select");
+        const hasState =
+          state.current &&
+          Array.isArray(state.current.available_dates) &&
+          state.current.available_dates.length > 0;
+
+        if (prev) prev.disabled = !hasState;
+        if (next) next.disabled = !hasState;
+        if (select) select.disabled = !hasState;
+
+        if (!hasState) {
+          return;
+        }
+
+        const currentIndex = state.current.available_dates.indexOf(state.current.current_date);
+        if (prev) prev.disabled = currentIndex <= 0;
+        if (next) next.disabled = currentIndex >= state.current.available_dates.length - 1;
+      }
+
+      async function onApiReady() {
+        api = window.pywebview.api;
+        setUiEnabled(true);
+        try {
+          const defaults = await api.initialize();
+          document.getElementById("start-date").value = defaults.default_start;
+          document.getElementById("end-date").value = defaults.default_end;
+        } catch (e) {
+          console.error(e);
+        }
+      }
+
+      function formatMillions(value) {
+        if (value === null || value === undefined) return "-";
+        return (value / 1_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 1 });
+      }
+
+      function formatHundredMillions(value) {
+        if (value === null || value === undefined) return "-";
+        return (value / 100_000_000).toLocaleString("ja-JP", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function formatPercent(value) {
+        if (value === null || value === undefined || isNaN(value)) return "-";
+        return Number(value).toFixed(3);
+      }
+
+      function setupEventHandlers() {
+        document.getElementById("load-button").addEventListener("click", async () => {
+          if (!api) {
+            alert("pywebview が準備できていません。");
+            return;
+          }
+          const start = document.getElementById("start-date").value;
+          const end = document.getElementById("end-date").value;
+          if (!start || !end) {
+            alert("開始日と終了日を入力してください。");
+            return;
+          }
+          await runWithUiLock(() => api.load_data(start, end));
+        });
+
+        document.getElementById("prev-day").addEventListener("click", async () => {
+          if (!api) {
+            alert("pywebview が準備できていません。");
+            return;
+          }
+          await runWithUiLock(() => api.move_day(-1));
+        });
+
+        document.getElementById("next-day").addEventListener("click", async () => {
+          if (!api) {
+            alert("pywebview が準備できていません。");
+            return;
+          }
+          await runWithUiLock(() => api.move_day(1));
+        });
+
+        document.getElementById("date-select").addEventListener("change", async (event) => {
+          if (!api) {
+            alert("pywebview が準備できていません。");
+            return;
+          }
+          const value = event.target.value;
+          if (!value) return;
+          await runWithUiLock(() => api.set_day(value));
+        });
+
+        document.getElementById("buy-button").addEventListener("click", () => executeTrade("buy"));
+        document.getElementById("sell-button").addEventListener("click", () => executeTrade("sell"));
+      }
+
+      function clearTable(selector) {
+        const tbody = document.querySelector(`${selector} tbody`);
+        tbody.innerHTML = "";
+        return tbody;
+      }
+
+      function renderTradeables(tradeables) {
+        const tbody = clearTable("#trade-table");
+        state.selectedBond = null;
+        applyTradeSelectionState();
+        document.getElementById("selected-bond").textContent = "銘柄を選択してください。";
+        tradeables.forEach((bond) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+          <td>${bond.issue_name}</td>
+          <td>${bond.maturity_date || "-"}</td>
+          <td>${bond.coupon_rate !== null && bond.coupon_rate !== undefined ? bond.coupon_rate.toFixed(3) : "-"}</td>
+          <td>${bond.trade_price !== null && bond.trade_price !== undefined ? bond.trade_price.toFixed(3) : "-"}</td>
+          <td>${formatPercent(bond.yield)}</td>
+          <td>${bond.dv01_per_100 !== null && bond.dv01_per_100 !== undefined ? bond.dv01_per_100.toFixed(4) : "-"}</td>
+          <td>${bond.holding_face_value_millions ? bond.holding_face_value_millions.toFixed(1) : "-"}</td>
+        `;
+          tr.addEventListener("click", () => {
+            document.querySelectorAll("#trade-table tbody tr").forEach((row) => row.classList.remove("selected"));
+            tr.classList.add("selected");
+            state.selectedBond = bond;
+            document.getElementById("selected-bond").textContent = `${bond.issue_name} / 前日引値 ${bond.trade_price ? bond.trade_price.toFixed(3) : "-"}`;
+            applyTradeSelectionState();
+          });
+          tbody.appendChild(tr);
+        });
+        if (!tradeables.length) {
+          state.selectedBond = null;
+          document.getElementById("selected-bond").textContent = "該当銘柄なし。";
+          applyTradeSelectionState();
+        }
+      }
+
+      function renderPositions(positions, totals) {
+        const tbody = clearTable("#positions-table");
+        positions.forEach((pos) => {
+          const valuationPrice = pos.valuation_price !== null && pos.valuation_price !== undefined ? pos.valuation_price.toFixed(3) : "-";
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+          <td>${pos.issue_name}</td>
+          <td>${pos.maturity_date || "-"}</td>
+          <td>${pos.face_value_millions.toFixed(1)}</td>
+          <td>${pos.avg_price ? pos.avg_price.toFixed(3) : "-"}</td>
+          <td>${valuationPrice}</td>
+          <td>${formatMillions(pos.market_value)}</td>
+          <td>${formatMillions(pos.unrealized_pnl)}</td>
+          <td>${pos.dv01 ? pos.dv01.toFixed(3) : "-"}</td>
+          <td>${formatPercent(pos.yield)}</td>
+        `;
+          tbody.appendChild(tr);
+        });
+
+        const summary = document.getElementById("portfolio-summary");
+        summary.innerHTML = `
+        <span>現金: ${formatHundredMillions(state.current.cash)} 億円</span>
+        <span>評価額: ${formatHundredMillions(totals.market_value)} 億円</span>
+        <span>含み損益: ${formatHundredMillions(totals.unrealized_pnl)} 億円</span>
+        <span>累計実現損益: ${formatHundredMillions(state.current.realized_pnl)} 億円</span>
+        <span>DV01: ${totals.dv01 ? totals.dv01.toFixed(3) : "0.000"}</span>
+        <span>総資産: ${formatHundredMillions(state.current.cash + totals.market_value)} 億円</span>
+      `;
+      }
+
+      function renderYieldCurve(yieldData) {
+        const today = [...yieldData.today].sort((a, b) => a.tenor - b.tenor);
+        const previous = [...yieldData.previous].sort((a, b) => a.tenor - b.tenor);
+        const holdings = yieldData.holdings;
+        const longHoldings = holdings.filter((point) => point.side === "long");
+        const shortHoldings = holdings.filter((point) => point.side === "short");
+
+        const traces = [];
+        if (previous.length) {
+          traces.push({
+            x: previous.map((point) => point.tenor),
+            y: previous.map((point) => point.yield),
+            mode: "lines+markers",
+            name: "前日",
+            line: { color: "#94a3b8", dash: "dot" },
+            marker: { size: 6 },
+            hovertemplate: "残存: %{x:.2f}年<br>利回り: %{y:.3f}%<extra></extra>",
+          });
+        }
+        if (today.length) {
+          traces.push({
+            x: today.map((point) => point.tenor),
+            y: today.map((point) => point.yield),
+            mode: "lines+markers",
+            name: "当日",
+            line: { color: "#2563eb" },
+            marker: { size: 7 },
+            hovertemplate: "残存: %{x:.2f}年<br>利回り: %{y:.3f}%<extra></extra>",
+          });
+        }
+        if (longHoldings.length) {
+          traces.push({
+            x: longHoldings.map((point) => point.tenor),
+            y: longHoldings.map((point) => point.entry_yield),
+            mode: "markers",
+            name: "保有(ロング)",
+            marker: { size: 12, color: "#16a34a", symbol: "star" },
+            hovertemplate: "%{text}<br>残存: %{x:.2f}年<br>エントリー利回り: %{y:.3f}%<extra></extra>",
+            text: longHoldings.map((point) => point.issue_name),
+          });
+        }
+        if (shortHoldings.length) {
+          traces.push({
+            x: shortHoldings.map((point) => point.tenor),
+            y: shortHoldings.map((point) => point.entry_yield),
+            mode: "markers",
+            name: "保有(ショート)",
+            marker: { size: 12, color: "#dc2626", symbol: "star" },
+            hovertemplate: "%{text}<br>残存: %{x:.2f}年<br>エントリー利回り: %{y:.3f}%<extra></extra>",
+            text: shortHoldings.map((point) => point.issue_name),
+          });
+        }
+
+        Plotly.react("yield-plot", traces, {
+          margin: { t: 10, r: 10, b: 40, l: 50 },
+          xaxis: { title: "残存期間（年）", gridcolor: "#e2e8f0" },
+          yaxis: { title: "利回り（%）", gridcolor: "#e2e8f0" },
+          legend: { orientation: "h" },
+        });
+      }
+
+      function renderPnl(series) {
+        if (!series.length) {
+          Plotly.react("pnl-plot", [], { margin: { t: 10, r: 10, b: 40, l: 50 } });
+          return;
+        }
+        const x = series.map((row) => row.date);
+        const equity = series.map((row) => row.equity / 100_000_000);
+        const cash = series.map((row) => row.cash / 100_000_000);
+
+        const traces = [
+          {
+            x,
+            y: equity,
+            name: "総資産(億円)",
+            mode: "lines",
+            line: { color: "#2563eb", width: 3 },
+          },
+          // {
+          //   x,
+          //   y: cash,
+          //   name: "現金(億円)",
+          //   mode: "lines",
+          //   line: { color: "#16a34a", dash: "dot" },
+          // },
+        ];
+
+        Plotly.react("pnl-plot", traces, {
+          margin: { t: 10, r: 20, b: 40, l: 60 },
+          xaxis: { title: "日付" },
+          yaxis: { title: "金額(億円)", gridcolor: "#e2e8f0" },
+          legend: { orientation: "h" },
+        });
+      }
+
+      function updateDateSelector(dates, current) {
+        const select = document.getElementById("date-select");
+        select.innerHTML = "";
+        dates.forEach((date) => {
+          const option = document.createElement("option");
+          option.value = date;
+          option.textContent = date;
+          if (date === current) {
+            option.selected = true;
+          }
+          select.appendChild(option);
+        });
+        document.getElementById("current-day-display").textContent = current || "";
+      }
+
+      async function executeTrade(side) {
+        if (!api) {
+          alert("pywebview が準備できていません。");
+          return;
+        }
+        if (!state.selectedBond) {
+          alert("先に銘柄を選択してください。");
+          return;
+        }
+        const amount = Number(document.getElementById("trade-amount").value);
+        if (!amount || amount <= 0) {
+          alert("取引金額（百万円）を正しく入力してください。");
+          return;
+        }
+        await runWithUiLock(() => api.place_order(state.selectedBond.issue_code, side, amount));
+      }
+
+      function updateState(data) {
+        state.current = data;
+        updateDateSelector(data.available_dates, data.current_date);
+        updateNavigationState();
+        renderTradeables(data.tradeables);
+        renderPositions(data.positions, data.positions_totals);
+        renderYieldCurve(data.yield_curve);
+        renderPnl(data.pnl_series);
+
+        const firstSelectableRow = document.querySelector("#trade-table tbody tr");
+        if (!state.selectedBond && firstSelectableRow) {
+          firstSelectableRow.click();
+        }
+      }
+
+      async function bootstrap() {
+        setupEventHandlers();
+        setUiEnabled(false);
+
+        if (window.pywebview && window.pywebview.api) {
+          onApiReady();
+        } else {
+          window.addEventListener("pywebviewready", onApiReady, { once: true });
+          console.warn("pywebview API が見つかりません。ブラウザでのプレビュー用です。");
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", bootstrap);
+    </script>
+  </body>
+</html>
